@@ -1,75 +1,108 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import DashedSeparator from "@/components/DashedSeparator";
+import ExpenseCard from "@/components/ExpenseCard";
+import RecentExpenseItem from "@/components/RecentExpenseItem";
+import SmallExpenseCard from "@/components/SmallExpenseCard";
+import TopHeader from "@/components/TopHeader";
+import type { Expense } from "@/db/database";
+import { listExpenses } from "@/db/database";
+import { useCharts } from "@/db/hooks";
+import { styles } from "@/styles/Home.styles";
+import { getGreeting } from "@/utils/greeting";
+import useFontsLoaded from "@/utils/useFontsLoaded";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { router, useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+type Category =
+  | "Food"
+  | "Transport"
+  | "Shopping"
+  | "Entertainment"
+  | "Bills"
+  | "Health"
+  | "Other";
 
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+export default function Home() {
+  const [recent, setRecent] = useState<Expense[]>([]);
+  const [greeting, setGreeting] = useState<string>("");
+  const {
+    byCategoryToday,
+    byCategoryWeekly,
+    byCategory,
+    loading: chartsLoading,
+    refresh: refreshCharts,
+  } = useCharts();
+  const todayTotal = byCategoryToday.reduce((sum, item) => sum + item.total, 0);
+  const weekTotal = byCategoryWeekly.reduce((sum, item) => sum + item.total, 0);
+  const monthTotal = byCategory.reduce((sum, item) => sum + item.total, 0);
+  const refreshData = useCallback(async () => {
+    try {
+      const expenses = await listExpenses(5, 0);
+      setRecent(expenses);
+      await refreshCharts();
+      const currentGreeting = await getGreeting();
+      setGreeting(currentGreeting);
+    } catch (error) {
+      console.error("Error refreshing home data:", error);
+    }
+  }, [refreshCharts]);
 
-export default function HomeScreen() {
+  // Initial load
+  useEffect(() => {
+    refreshData();
+  }, [refreshData]);
+
+  // Refresh when tab comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      refreshData();
+    }, [refreshData])
+  );
+
+  // useEffect(() => {
+  //   listExpenses(5, 0).then(setRecent).catch(console.error);
+  // }, []);
+  const fontsLoaded = useFontsLoaded();
+  if (!fontsLoaded) return null;
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    <>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ paddingBottom: 120 }}
+      >
+        <TopHeader greeting={greeting} />
+        <ExpenseCard amount={chartsLoading ? 0 : todayTotal} />
+        <View style={styles.midContainer}>
+          <SmallExpenseCard
+            label="This Week"
+            amount={chartsLoading ? 0 : weekTotal}
+          />
+          <SmallExpenseCard
+            label="This Month"
+            amount={chartsLoading ? 0 : monthTotal}
+          />
+        </View>
+        <DashedSeparator />
+        <View style={styles.recentExpensesContainer}>
+          <Text style={styles.recentExpensesContainerTitle}>
+            Recent Expenses
+          </Text>
+
+          {recent.map((item) => (
+            <RecentExpenseItem
+              key={item.id}
+              category={item.category as any}
+              name={item.name}
+              amount={item.amount}
+              date={new Date(item.date).toLocaleDateString()}
+            />
+          ))}
+        </View>
+      </ScrollView>
+      <TouchableOpacity style={styles.fab} onPress={() => router.push("/add")}>
+        <MaterialIcons name="add" size={24} color="white" />
+        <Text style={styles.fabText}>Add Expense</Text>
+      </TouchableOpacity>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
